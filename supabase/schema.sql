@@ -156,13 +156,18 @@ begin
     if not found then
       raise exception 'Tier not found';
     end if;
-    if v_tier.event_id <> p_event_id then
+    if v_tier.event_id is distinct from p_event_id then
       raise exception 'Tier does not belong to event';
     end if;
-    if v_tier.available < v_qty then
+    if coalesce(v_tier.available, 0) < v_qty then
       raise exception 'Not enough tickets available';
     end if;
-    v_total := v_total + (v_tier.price * v_qty);
+    v_total := v_total + (coalesce(v_tier.price, 0) * v_qty);
+    -- Decrement here while the row is locked so duplicate tier entries in the
+    -- same request cannot oversell.
+    update public.ticket_tiers
+      set available = greatest(coalesce(available, 0) - v_qty, 0)
+      where id = v_tier_id;
   end loop;
 
   insert into public.bookings (user_id, event_id, status, total_amount, event_title, event_start)
@@ -173,9 +178,8 @@ begin
     v_tier_id := (v_item->>'tierId')::uuid;
     v_qty := (v_item->>'quantity')::int;
     select * into v_tier from public.ticket_tiers where id = v_tier_id;
-    update public.ticket_tiers set available = available - v_qty where id = v_tier_id;
     insert into public.booking_items (booking_id, tier_id, quantity, unit_price)
-    values (v_booking_id, v_tier_id, v_qty, v_tier.price);
+    values (v_booking_id, v_tier_id, v_qty, coalesce(v_tier.price, 0));
     for i in 1..v_qty loop
       insert into public.tickets (booking_id, tier_id, code, status, tier_name)
       values (v_booking_id, v_tier_id, upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)), 'valid', v_tier.name);
@@ -187,3 +191,30 @@ end;
 $$;
 
 grant execute on function public.create_booking(uuid, jsonb) to authenticated;
+
+
+-- Realtime: the Flutter app uses `.stream()` on these tables, which only
+-- receives live changes when they are part of the realtime publication.
+do $$
+declare
+  t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['events', 'ticket_tiers', 'bookings', 'tickets'] loop
+      if not exists (
+        select 1 from pg_publication_tables
+        where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+      ) then
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      end if;
+    end loop;
+  end if;
+end $$;
+
+
+-- Helpful indexes for the queries the app runs.
+create index if not exists ticket_tiers_event_id_idx on public.ticket_tiers (event_id);
+create index if not exists bookings_user_id_idx on public.bookings (user_id);
+create index if not exists booking_items_booking_id_idx on public.booking_items (booking_id);
+create index if not exists tickets_booking_id_idx on public.tickets (booking_id);
+

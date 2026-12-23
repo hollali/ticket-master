@@ -46,4 +46,13 @@ class AuthService {
     }
     return res;
   }
+
+  /// Confirms a signup using the 6-digit code from the confirmation email.
+  Future<AuthResponse> verifySignupOtp(String email, String token) =>
+      _client.auth.verifyOTP(type: OtpType.signup, email: email, token: token);
+
+  /// Re-sends the signup confirmation email.
+  Future<void> resendSignupOtp(String email) async {
+    await _client.auth.resend(type: OtpType.signup, email: email);
+  }
 }

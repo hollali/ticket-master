@@ -7,9 +7,12 @@ class EventService {
 
   Stream<List<Event>> events({String? category, String? search}) {
     return _client.from('events').stream(primaryKey: ['id']).map((rows) {
+      final now = DateTime.now();
       var list = rows
           .where((r) => (r['status'] ?? 'published') == 'published')
           .map((r) => Event.fromMap(r['id'].toString(), r))
+          // Hide events that have already finished.
+          .where((e) => !(e.endTime ?? e.startTime).isBefore(now))
           .toList();
       if (category != null && category.isNotEmpty) {
         list = list.where((e) => e.category == category).toList();
@@ -19,7 +22,9 @@ class EventService {
         list = list
             .where((e) =>
                 e.title.toLowerCase().contains(s) ||
-                (e.description ?? '').toLowerCase().contains(s))
+                (e.description ?? '').toLowerCase().contains(s) ||
+                (e.venueName ?? '').toLowerCase().contains(s) ||
+                (e.venueCity ?? '').toLowerCase().contains(s))
             .toList();
       }
       list.sort((a, b) => a.startTime.compareTo(b.startTime));
@@ -34,11 +39,12 @@ class EventService {
   }
 
   Stream<List<TicketTier>> tiers(String eventId) {
-    return _client.from('ticket_tiers').stream(primaryKey: ['id']).map((rows) {
-      final list = rows
-          .where((r) => r['event_id'] == eventId)
-          .map((r) => TicketTier.fromMap(r['id'].toString(), r))
-          .toList();
+    return _client
+        .from('ticket_tiers')
+        .stream(primaryKey: ['id'])
+        .eq('event_id', eventId)
+        .map((rows) {
+      final list = rows.map((r) => TicketTier.fromMap(r['id'].toString(), r)).toList();
       list.sort((a, b) => a.price.compareTo(b.price));
       return list;
     });

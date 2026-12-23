@@ -24,9 +24,12 @@ class Event {
   });
 
   static DateTime _parse(dynamic v) {
-    if (v == null) return DateTime.now();
     if (v is DateTime) return v;
-    return DateTime.parse(v.toString());
+    if (v != null) {
+      final parsed = DateTime.tryParse(v.toString());
+      if (parsed != null) return parsed;
+    }
+    return DateTime.now();
   }
 
   factory Event.fromMap(String id, Map<String, dynamic> m) => Event(
