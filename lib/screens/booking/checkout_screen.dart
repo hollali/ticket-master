@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/booking_service.dart';
 import '../../core/theme.dart';
+import '../../core/format.dart';
 import '../../core/motion.dart';
 import '../tickets/my_tickets_screen.dart';
 
@@ -123,7 +124,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           AnimatedSwitcher(
                             duration: motionDuration(context, const Duration(milliseconds: 200)),
                             child: Text(
-                              '\$${_total.toStringAsFixed(2)}',
+                              formatMoney(_total),
                               key: ValueKey(_total),
                               style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: Theme.of(context).colorScheme.primary),
                             ),
@@ -137,7 +138,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 children: [
                                   Expanded(child: Text('${i['name'] ?? 'Ticket'} × ${i['quantity']}')),
                                   Text(
-                                    '\$${(((i['price'] as num?)?.toDouble() ?? 0) * ((i['quantity'] as num?)?.toInt() ?? 0)).toStringAsFixed(2)}',
+                                    formatMoney(((i['price'] as num?)?.toDouble() ?? 0) * ((i['quantity'] as num?)?.toInt() ?? 0)),
                                   ),
                                 ],
                               ),

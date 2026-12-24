@@ -5,6 +5,8 @@ import '../../services/event_service.dart';
 import '../../models/event.dart';
 import '../../models/ticket_tier.dart';
 import '../../core/theme.dart';
+import '../../core/format.dart';
+import '../../core/share.dart';
 import '../../core/motion.dart';
 import '../../core/skeleton.dart';
 import '../booking/checkout_screen.dart';
@@ -141,6 +143,13 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             expandedHeight: 260,
             pinned: true,
             foregroundColor: Colors.white,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.share_outlined),
+                tooltip: 'Share event',
+                onPressed: () => shareText(context, _shareText(e)),
+              ),
+            ],
             flexibleSpace: FlexibleSpaceBar(
               expandedTitleScale: 1.3,
               title: Text(
@@ -243,6 +252,17 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final l = d.toLocal();
     return '${l.day}/${l.month}/${l.year}  ${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
   }
+
+  String _shareText(Event e) {
+    final where = [e.venueName, e.venueCity].where((s) => s != null && s.isNotEmpty).join(', ');
+    return [
+      '🎟️ ${e.title}',
+      if (where.isNotEmpty) '📍 $where',
+      '🗓️ ${_formatDate(e.startTime)}',
+      '',
+      'Get tickets on Ticket Master!',
+    ].join('\n');
+  }
 }
 
 class _DetailSkeleton extends StatelessWidget {
@@ -302,7 +322,7 @@ class _CheckoutBar extends StatelessWidget {
           child: AnimatedSwitcher(
             duration: motionDuration(context, const Duration(milliseconds: 200)),
             child: Text(
-              totalQty == 0 ? 'Select tickets' : 'Checkout • \$${total.toStringAsFixed(2)}',
+              totalQty == 0 ? 'Select tickets' : 'Checkout • ${formatMoney(total)}',
               key: ValueKey(totalQty == 0 ? 'empty' : total.toStringAsFixed(2)),
             ),
           ),
@@ -362,7 +382,7 @@ class _TierCard extends StatelessWidget {
                 children: [
                   Text(tier.name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 16)),
                   const SizedBox(height: 4),
-                  Text('\$${tier.price.toStringAsFixed(2)}', style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+                  Text(formatMoney(tier.price), style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
                   Text(
                     soldOut ? 'Sold out' : '${tier.available} available',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: soldOut ? Theme.of(context).colorScheme.error : null),

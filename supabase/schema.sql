@@ -12,6 +12,7 @@ create table if not exists public.users (
 
 create table if not exists public.events (
   id uuid primary key default gen_random_uuid(),
+  organizer_id uuid references auth.users(id) on delete set null,
   title text not null,
   description text,
   category text,
@@ -61,6 +62,11 @@ create table if not exists public.tickets (
   tier_name text
 );
 
+-- Columns added for organizer check-in (safe on existing databases).
+alter table public.events add column if not exists organizer_id uuid references auth.users(id) on delete set null;
+alter table public.tickets add column if not exists scanned_at timestamptz;
+alter table public.tickets add column if not exists scanned_by uuid references auth.users(id) on delete set null;
+
 alter table public.users enable row level security;
 alter table public.events enable row level security;
 alter table public.ticket_tiers enable row level security;
@@ -68,32 +74,71 @@ alter table public.bookings enable row level security;
 alter table public.booking_items enable row level security;
 alter table public.tickets enable row level security;
 
+-- Policies are dropped before being recreated so this file can be re-run safely.
 -- public read for events and tiers
+drop policy if exists "events are readable by everyone" on public.events;
 create policy "events are readable by everyone" on public.events for select using (true);
+drop policy if exists "tiers are readable by everyone" on public.ticket_tiers;
 create policy "tiers are readable by everyone" on public.ticket_tiers for select using (true);
 
 -- users manage own profile
+drop policy if exists "users read own profile" on public.users;
 create policy "users read own profile" on public.users for select using (auth.uid() = id);
+drop policy if exists "users insert own profile" on public.users;
 create policy "users insert own profile" on public.users for insert with check (auth.uid() = id);
+drop policy if exists "users update own profile" on public.users;
 create policy "users update own profile" on public.users for update using (auth.uid() = id);
 
 -- bookings own
+drop policy if exists "users read own bookings" on public.bookings;
 create policy "users read own bookings" on public.bookings for select using (auth.uid() = user_id);
+drop policy if exists "users insert own bookings" on public.bookings;
 create policy "users insert own bookings" on public.bookings for insert with check (auth.uid() = user_id);
 
+drop policy if exists "users read own booking items" on public.booking_items;
 create policy "users read own booking items" on public.booking_items for select
   using (exists (select 1 from public.bookings b where b.id = booking_id and b.user_id = auth.uid()));
+drop policy if exists "users insert own booking items" on public.booking_items;
 create policy "users insert own booking items" on public.booking_items for insert
   with check (exists (select 1 from public.bookings b where b.id = booking_id and b.user_id = auth.uid()));
 
+drop policy if exists "users read own tickets" on public.tickets;
 create policy "users read own tickets" on public.tickets for select
   using (exists (select 1 from public.bookings b where b.id = booking_id and b.user_id = auth.uid()));
+drop policy if exists "users insert own tickets" on public.tickets;
 create policy "users insert own tickets" on public.tickets for insert
   with check (exists (select 1 from public.bookings b where b.id = booking_id and b.user_id = auth.uid()));
 
 -- allow authenticated users to update tier availability (for booking)
+drop policy if exists "authenticated update tiers" on public.ticket_tiers;
 create policy "authenticated update tiers" on public.ticket_tiers for update
   using (auth.role() = 'authenticated');
+
+-- organizers can see and check in tickets for events they own
+drop policy if exists "organizers read event bookings" on public.bookings;
+create policy "organizers read event bookings" on public.bookings for select
+  using (exists (select 1 from public.events e where e.id = event_id and e.organizer_id = auth.uid()));
+
+drop policy if exists "organizers read event tickets" on public.tickets;
+create policy "organizers read event tickets" on public.tickets for select
+  using (exists (
+    select 1 from public.bookings b
+    join public.events e on e.id = b.event_id
+    where b.id = tickets.booking_id and e.organizer_id = auth.uid()
+  ));
+
+drop policy if exists "organizers update event tickets" on public.tickets;
+create policy "organizers update event tickets" on public.tickets for update
+  using (exists (
+    select 1 from public.bookings b
+    join public.events e on e.id = b.event_id
+    where b.id = tickets.booking_id and e.organizer_id = auth.uid()
+  ))
+  with check (exists (
+    select 1 from public.bookings b
+    join public.events e on e.id = b.event_id
+    where b.id = tickets.booking_id and e.organizer_id = auth.uid()
+  ));
 
 
 -- auto-create profile on signup (bypasses RLS)
@@ -213,8 +258,10 @@ end $$;
 
 
 -- Helpful indexes for the queries the app runs.
+create index if not exists events_organizer_id_idx on public.events (organizer_id);
 create index if not exists ticket_tiers_event_id_idx on public.ticket_tiers (event_id);
 create index if not exists bookings_user_id_idx on public.bookings (user_id);
 create index if not exists booking_items_booking_id_idx on public.booking_items (booking_id);
 create index if not exists tickets_booking_id_idx on public.tickets (booking_id);
+create index if not exists tickets_code_idx on public.tickets (code);
 

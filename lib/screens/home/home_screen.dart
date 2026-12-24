@@ -22,9 +22,21 @@ class _HomeScreenState extends State<HomeScreen> {
   late Stream<List<Event>> _events;
   String? _category;
   String _search = '';
+  bool _tonight = false;
   Timer? _debounce;
 
-  final _categories = const [null, 'concert', 'sports', 'conference'];
+  final _categories = const [
+    null,
+    'concert',
+    'sports',
+    'conference',
+    'comedy',
+    'festival',
+    'nightlife',
+    'church',
+    'theatre',
+    'workshop',
+  ];
 
   @override
   void initState() {
@@ -41,7 +53,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _reload() {
     setState(() {
-      _events = _service.events(category: _category, search: _search);
+      _events = _service.events(category: _category, search: _search, tonight: _tonight);
     });
   }
 
@@ -130,10 +142,22 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 scrollDirection: Axis.horizontal,
-                itemCount: _categories.length,
+                itemCount: _categories.length + 1,
                 separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (context, i) {
-                  final c = _categories[i];
+                  if (i == 0) {
+                    return FilterChip(
+                      avatar: const Icon(Icons.nightlife_outlined, size: 18),
+                      label: const Text('Tonight'),
+                      selected: _tonight,
+                      onSelected: (value) {
+                        tapHaptic();
+                        _tonight = value;
+                        _reload();
+                      },
+                    );
+                  }
+                  final c = _categories[i - 1];
                   return ChoiceChip(
                     label: Text(c == null ? 'All' : _capitalize(c)),
                     selected: _category == c,

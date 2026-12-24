@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ticket_master/models/event.dart';
 import 'package:ticket_master/models/ticket_tier.dart';
+import 'package:ticket_master/models/booking.dart';
+import 'package:ticket_master/models/ticket.dart';
 
 void main() {
   group('Event.fromMap', () {
@@ -43,8 +45,7 @@ void main() {
     });
   });
 
-  group('TicketTier.fromMap', () {
-    test('converts numeric values and defaults', () {
+  group('TicketTier.fromMap', () {    test('converts numeric values and defaults', () {
       final t = TicketTier.fromMap('t1', {
         'event_id': 'e1',
         'name': 'VIP',
@@ -64,6 +65,36 @@ void main() {
       expect(t.price, 0);
       expect(t.available, 0);
       expect(t.eventId, '');
+    });
+  });
+
+  group('offline cache serialization', () {
+    test('Booking survives a toMap/fromMap round-trip', () {
+      final b = Booking(
+        id: 'b1',
+        userId: 'u1',
+        eventId: 'e1',
+        status: 'confirmed',
+        totalAmount: 125.5,
+        createdAt: DateTime.utc(2026, 3, 4, 5, 6),
+        eventTitle: 'Show',
+        eventStart: DateTime.utc(2026, 4, 1, 20),
+      );
+      final copy = Booking.fromMap(b.toMap());
+      expect(copy.id, b.id);
+      expect(copy.totalAmount, b.totalAmount);
+      expect(copy.createdAt, b.createdAt);
+      expect(copy.eventTitle, b.eventTitle);
+      expect(copy.eventStart, b.eventStart);
+    });
+
+    test('Ticket survives a toMap/fromMap round-trip', () {
+      final t = Ticket(id: 't1', bookingId: 'b1', tierId: 'tier1', code: 'ABCD1234', status: 'valid', tierName: 'VIP');
+      final copy = Ticket.fromMap(t.toMap());
+      expect(copy.id, t.id);
+      expect(copy.code, t.code);
+      expect(copy.status, t.status);
+      expect(copy.tierName, t.tierName);
     });
   });
 }

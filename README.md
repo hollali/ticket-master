@@ -3,12 +3,16 @@
 A Ticketmaster-like ticketing app built with Flutter and Supabase (Auth, Postgres, Realtime).
 
 ## Features
-- Browse and search events, filter by category
+- Browse and search events, filter by category or "Tonight"
 - Event detail with tier selection and live availability
 - Atomic booking via a Postgres RPC (`create_booking`)
-- My Tickets with QR-style ticket codes (tap to copy)
+- My Tickets with QR ticket codes (tap to copy), cached for offline use
+- Organizer check-in scanner (camera or manual code) with duplicate-use protection
+- WhatsApp sharing for events and tickets
 - Email/password auth, including 6-digit OTP email confirmation
 - Light / dark / system theme (remembered between launches)
+- Profile hub with activity stats, next-event card, quick actions and account settings
+- Editable profile name
 - Animated, accessible UI (honours the OS "reduce motion" setting)
 
 ## Setup
@@ -54,6 +58,23 @@ URL or deep link is needed.
 For local development you can instead disable **Confirm email**, or run the
 Supabase CLI locally (`supabase start`) and read captured emails at
 `http://localhost:54324`.
+
+## Organizer check-in
+The scanner appears in **Profile** for users whose `role` is `organizer` or
+`admin`, and only validates tickets for events they own. Re-run
+`supabase/schema.sql` to add the organizer columns and policies, then assign
+ownership:
+
+```sql
+update public.users set role = 'organizer' where email = 'organizer@example.com';
+
+update public.events
+set organizer_id = (select id from public.users where email = 'organizer@example.com')
+where id = '<event-id>';
+```
+
+Scanning a valid ticket sets its status to `used` and records `scanned_at` /
+`scanned_by`, so a ticket can't be checked in twice.
 
 ## Supabase Tables
 - `events` (title, description, category, venue_name, venue_city, image_url, start_time, end_time, status)

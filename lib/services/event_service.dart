@@ -5,7 +5,7 @@ import '../models/ticket_tier.dart';
 class EventService {
   final SupabaseClient _client = Supabase.instance.client;
 
-  Stream<List<Event>> events({String? category, String? search}) {
+  Stream<List<Event>> events({String? category, String? search, bool tonight = false}) {
     return _client.from('events').stream(primaryKey: ['id']).map((rows) {
       final now = DateTime.now();
       var list = rows
@@ -14,6 +14,14 @@ class EventService {
           // Hide events that have already finished.
           .where((e) => !(e.endTime ?? e.startTime).isBefore(now))
           .toList();
+      if (tonight) {
+        final today = DateTime(now.year, now.month, now.day);
+        final tomorrow = today.add(const Duration(days: 1));
+        list = list.where((e) {
+          final start = e.startTime.toLocal();
+          return !start.isBefore(today) && start.isBefore(tomorrow);
+        }).toList();
+      }
       if (category != null && category.isNotEmpty) {
         list = list.where((e) => e.category == category).toList();
       }
